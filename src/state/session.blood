@@ -1,0 +1,55 @@
+namespace browser
+
+@derive(std.Json)
+struct Tab { id: u64, url: str = "", burner: bool = false }
+
+@derive(std.Json)
+struct Session {
+    tabs: Vec<Tab> = [Tab { id: 1 }]
+    active: u64 = 0
+    next: u64 = 2
+}
+
+/// Only the active tab has a renderer. Never convert an existing profile in place.
+fn transition(mut s: Session, cmd: str) {
+    if s.tabs.is_empty() || s.active >= s.tabs.len() { s = Session {} }
+    if cmd == "close" || (cmd == "burn" && s.tabs[s.active].burner) {
+        let _ = try s.tabs.remove(s.active)
+        if s.tabs.is_empty() { s.tabs.push(Tab { id: s.next }); s.next += 1 }
+        if s.active >= s.tabs.len() { s.active = s.tabs.len()-1 }
+    } else if cmd == "new" || cmd == "burn" {
+        if s.tabs.len() >= 32 { return }
+        s.active = s.tabs.len()
+        s.tabs.push(Tab { id: s.next, burner: cmd == "burn" })
+        s.next += 1
+    } else if cmd == "persist" {
+        let i = s.tabs.len()
+        while i > 0 {
+            i -= 1
+            if s.tabs[i].burner {
+                let _ = try s.tabs.remove(i)
+                if i < s.active { s.active -= 1 }
+            }
+        }
+        if s.tabs.is_empty() { s = Session {} }
+        if s.active >= s.tabs.len() { s.active = 0 }
+    } else if cmd.starts_with("https://") && cmd.len() <= 8192 {
+        s.tabs[s.active].url = mobile.clean_link(cmd)
+    } else {
+        let index = std.num.parse_u64(cmd) ?? return
+        if index >= s.tabs.len() { return }
+        s.active = index
+    }
+}
+
+/// Only this storage boundary receives a system filesystem. The shell passes
+/// its private database path; neither documents nor web scripts can supply it.
+fn store(path: str, state: str) -> str needs { std.sys.Fs, std.sys.Clock } fails { sql.Error } {
+    provide { sql.sqlite.Open(path, .{}) } {
+        sql.exec_script("CREATE TABLE IF NOT EXISTS session(id INTEGER PRIMARY KEY, data TEXT NOT NULL)")?
+        if !state.is_empty() {
+            let _ = sql.exec("INSERT OR REPLACE INTO session VALUES(1,?)", [.Text(state.clone())])?
+        }
+        sql.scalar<str>("SELECT coalesce((SELECT data FROM session WHERE id=1),'')", [])?
+    }
+}

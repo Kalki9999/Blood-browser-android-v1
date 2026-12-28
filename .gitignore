@@ -19,3 +19,9 @@ bench/color-animation/sample-*.png
 bench/color-animation/node_modules/
 
 bench/color-animation/react-bundle.js
+/android/.gradle/
+/android/.kotlin/
+/android/local.properties
+/android/app/build/
+/android/build/
+/android/app/src/main/jniLibs/

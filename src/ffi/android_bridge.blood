@@ -1,0 +1,63 @@
+namespace browser
+
+fn emit(text: str, mut out: [u8]) -> u64 {
+    if text.len() > out.len { return 0 }
+    let bytes: [u8] = text
+    for i in 0..text.len() { out[i] = bytes[i] }
+    text.len()
+}
+
+@export("browser_init")
+pub fn init(mut out: [u8]) -> u64 { emit(std.json.encode(Session {}), mut out) }
+
+@export("navigate_url")
+pub fn navigate(input: [u8], mut out: [u8]) -> u64 {
+    emit(route(std.text.from_utf8_lossy(input)), mut out)
+}
+
+@export("check_request_shield")
+pub fn check(host: [u8]) -> i32 {
+    if blocked(std.text.ascii_lower_str(std.text.from_utf8_lossy(host))) { 1 } else { 0 }
+}
+
+@export("toggle_burner_tab")
+pub fn burner(state: [u8], mut out: [u8]) -> u64 {
+    apply_command(state, "burn", mut out)
+}
+
+@export("get_ui_state_json")
+pub fn update(state: [u8], command: [u8], mut out: [u8]) -> u64 {
+    apply_command(state, command, mut out)
+}
+
+fn apply_command(state: [u8], command: [u8], mut out: [u8]) -> u64 {
+    let s = std.json.decode<Session>(std.text.from_utf8_lossy(state)) ?? return 0
+    transition(mut s, std.text.from_utf8_lossy(command))
+    emit(std.json.encode(s), mut out)
+}
+
+@export("browser_read")
+pub fn read(data: [u8], url: [u8], charset: [u8], private_tab: i32, mut out: [u8]) -> u64 {
+    if private_tab == 0 { return mobile.process(0,data,url,charset,mut out) }
+    let page = provide { std.sys.MemFs } {
+        let bytes: Vec<u8> = []
+        for b in data { bytes.push(b) }
+        std.sys.Fs.write("/page",bytes) ?? return 0
+        std.sys.Fs.read("/page") ?? return 0
+    }
+    mobile.process(0,page,url,charset,mut out)
+}
+
+@export("session_store")
+pub fn persist(file: [u8], data: [u8], mut out: [u8]) -> u64 {
+    let state = ""
+    if data.len > 0 {
+        let s = std.json.decode<Session>(std.text.from_utf8_lossy(data)) ?? return 0
+        transition(mut s, "persist")
+        state = std.json.encode(s)
+    }
+    provide { std.sys.SystemFs, std.sys.Clock.Live } {
+        let json = store(std.text.from_utf8_lossy(file), state) ?? return 0
+        emit(json, mut out)
+    }
+}
