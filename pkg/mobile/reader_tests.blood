@@ -1,0 +1,20 @@
+namespace mobile
+
+test "keep query semantics when sharing" {
+    assert clean_link("https://x/a?UtM_id=1&q=%20&q=2&fbclid=f#p") == "https://x/a?q=%20&q=2#p"
+    assert clean_link("https://x/?gclid=2#ok") == "https://x/#ok"
+    assert clean_link("https://x/#?utm_source=X") == "https://x/#?utm_source=X"
+}
+
+test "compare reordered lines and repeats" {
+    let delta = difference("Tea\nCoffee", " Coffee\nTea\nMilk\nMilk\n")
+    assert delta.len() == 1 && delta[0] == "Milk"
+}
+
+test "read without scripts and resolve links against the document base" {
+    let p = read_page("https://example.org/a", "<title>Example</title><base href='/b/'><body><script>secret</script><h1>News</h1><a href='next'>Go</a><a href='next'>Again</a><a href='file:///private'>bad</a>", "utf-8")
+    assert p.title == "Example"
+    assert p.text.contains("News") && !p.text.contains("secret")
+    assert p.markdown.contains("# News")
+    assert p.links.len() == 1 && p.links[0].url == "https://example.org/b/next"
+}

@@ -1,0 +1,94 @@
+/// The phone receives only text and structured links. No site markup reaches
+/// the reader widgets, and parsing never fetches scripts, images or frames.
+namespace mobile
+
+@derive(std.Json)
+struct Page {
+    title: str
+    text: str
+    markdown: str
+    links: Vec<extract.Link>
+    clean: str
+    truncated: bool
+}
+
+/// Only change the shared copy. Keep query order, duplicate keys, escaping
+/// and fragments intact, including '?' in a fragment.
+fn clean_link(url: str) -> str {
+    let end = url.find("#") ?? url.len()
+    let at = url[..end].find("?") ?? return base.own(url)
+    let out = base.own(url[..at])
+    let sep = "?"
+    for field in base.own(url[at+1..end]).split("&") {
+        let key = std.text.ascii_lower_str(base.own(field[..field.find("=") ?? field.len()]))
+        if key.starts_with("utm_") || key == "fbclid" || key == "gclid" || key == "msclkid" { continue }
+        out.push(sep)
+        out.push(field)
+        sep = "&"
+    }
+    out.push(url[end..])
+    out
+}
+
+fn read_page(url: str, source: [u8], charset: str) -> Page {
+    let doc = html.parse(source, html.Options { charset: base.own(charset), max_nodes: 50000 })
+    doc.url = base.own(url)
+    let title = ""
+    for i in 0..doc.nodes.len() {
+        if doc.nodes[i].name == base.atom.TITLE {
+            title = doc.text_content(base.NodeId { ix: i.to_u32() }).trim()
+            break
+        }
+    }
+    let opts = extract.Options { main_only: true, images: false }
+    let body = extract.text(doc, .None, opts)
+    if body.trim().is_empty() {
+        opts.main_only = false
+        body = extract.text(doc, .None, opts)
+    }
+    let links: Vec<extract.Link> = []
+    let truncated = doc.nodes.len() >= 50000
+    for link in extract.links(doc, .None, extract.Options {}) {
+        if !link.url.starts_with("https://") { continue }
+        if links.len() == 300 { truncated = true; break }
+        links.push(link.clone())
+    }
+    Page {
+        title, text: move body, markdown: extract.markdown(doc, .None, opts),
+        links, clean: clean_link(url), truncated
+    }
+}
+
+/// Compare unique, nonempty lines in reading order. Reordering paragraphs
+/// or changing only their surrounding whitespace does not count as a change.
+fn difference(before: str, after: str) -> Vec<str> {
+    let seen = Set.new<str>()
+    for line in before.split("\n") { let _ = seen.insert(line.trim()) }
+    let out: Vec<str> = []
+    for line in after.split("\n") {
+        let s = line.trim()
+        if !s.is_empty() && seen.insert(s.clone()) { out.push(move s) }
+    }
+    out
+}
+
+@derive(std.Json)
+struct Changes { added: Vec<str>, removed: Vec<str> }
+
+/// op 0 takes raw HTML, its final URL and the HTTP charset. op 1 takes
+/// the saved and current reader text in UTF-8. Zero signals failure.
+@export("blood_mobile")
+pub fn mobile_run(op: i32, data: [u8], arg: [u8], encoding: [u8], mut output: [u8]) -> u64 {
+    let value = std.text.from_utf8_lossy(arg)
+    let result = ""
+    if op == 0 {
+        result = std.json.encode(read_page(value, data, std.text.from_utf8_lossy(encoding)))
+    } else if op == 1 {
+        let saved = std.text.from_utf8_lossy(data)
+        result = std.json.encode(Changes { added: difference(saved, value), removed: difference(value, saved) })
+    } else { return 0 }
+    if result.len() > output.len { return 0 }
+    let bytes: [u8] = result
+    for i in 0..result.len() { output[i] = bytes[i] }
+    result.len()
+}

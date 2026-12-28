@@ -1,0 +1,10 @@
+/// The Android reader. Keep platform I/O outside the parser.
+Package {
+    name: "mobile"
+    caps: []
+    ffi: Ffi { symbols: ["blood_mobile"] }
+    deps: [
+        Dep { name: "base" }, Dep { name: "dom" }
+        Dep { name: "html" }, Dep { name: "extract" }
+    ]
+}
