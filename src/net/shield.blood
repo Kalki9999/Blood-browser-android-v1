@@ -1,0 +1,33 @@
+namespace browser
+
+/// Compressed reversed domain trie. Each edge consumes a complete DNS label.
+fn blocked(host: str) -> bool {
+    let labels = host.split(".")
+    let end = labels.len()
+    while end > 0 && labels[end-1] == "" { end -= 1 }
+    if end < 2 { return false }
+    let name = labels[end-2]
+    match labels[end-1] {
+        "net" => name == "doubleclick" || name == "adnxs" || name == "quantserve"
+        "io" => name == "segment" || name == "bugsnag"
+        "org" => name == "scorecardresearch"
+        "com" => match name {
+            "google-analytics" | "googletagmanager" | "googlesyndication" | "googleadservices" |
+            "hotjar" | "mixpanel" | "scorecardresearch" | "taboola" | "outbrain" | "criteo" |
+            "fullstory" | "adsrvr" | "adroll" => true
+            "facebook" => end >= 3 && labels[end-3] == "pixel"
+            _ => false
+        }
+        _ => false
+    }
+}
+
+/// Android supplies a percent-encoded search term after the command prefix.
+fn route(s: str) -> str {
+    if s.starts_with("!g ") { return "https://www.google.com/search?q=${s[3..]}" }
+    if s.starts_with("!gh ") { return "https://github.com/search?q=${s[4..]}" }
+    if s.starts_with("!yt ") { return "https://www.youtube.com/results?search_query=${s[4..]}" }
+    if s.starts_with("?") { return "https://html.duckduckgo.com/html/?q=${s[1..]}" }
+    if !s.starts_with("https://") { return "" }
+    mobile.clean_link(s)
+}

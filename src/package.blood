@@ -1,0 +1,6 @@
+Package {
+    name: "browser"
+    caps: [.Clock,.Fs,.Stdio]
+    ffi: Ffi { symbols: ["browser_init","navigate_url","check_request_shield","toggle_burner_tab","get_ui_state_json","browser_read","session_store"] }
+    deps: [Dep { name: "mobile", allow_ffi: true }, Dep { name: "base" }, Dep { name: "sql", source: .Blood, caps: [.Clock] }, Dep { name: "sql.sqlite", source: .Blood, caps: [.Clock,.Fs,.Stdio] }]
+}

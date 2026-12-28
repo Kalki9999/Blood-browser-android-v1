@@ -14,7 +14,7 @@ struct Page {
 
 /// Only change the shared copy. Keep query order, duplicate keys, escaping
 /// and fragments intact, including '?' in a fragment.
-fn clean_link(url: str) -> str {
+pub fn clean_link(url: str) -> str {
     let end = url.find("#") ?? url.len()
     let at = url[..end].find("?") ?? return base.own(url)
     let out = base.own(url[..at])
@@ -79,6 +79,10 @@ struct Changes { added: Vec<str>, removed: Vec<str> }
 /// the saved and current reader text in UTF-8. Zero signals failure.
 @export("blood_mobile")
 pub fn mobile_run(op: i32, data: [u8], arg: [u8], encoding: [u8], mut output: [u8]) -> u64 {
+    process(op, data, arg, encoding, mut output)
+}
+
+pub fn process(op: i32, data: [u8], arg: [u8], encoding: [u8], mut output: [u8]) -> u64 {
     let value = std.text.from_utf8_lossy(arg)
     let result = ""
     if op == 0 {
